@@ -9,6 +9,7 @@ import {
 } from "../../api/client";
 import { useAuth } from "../../hooks/use-auth";
 import LoginPrompt from "../../components/LoginPrompt";
+import WebPushSettings from "../../components/WebPushSettings";
 import { formatRelativeDate } from "../../utils/formatDate";
 
 export default function NotificationsScreen() {
@@ -118,6 +119,7 @@ export default function NotificationsScreen() {
           <View>
             <Text style={styles.heading}>Bildirimler</Text>
             <Text style={styles.description}>Takip ettiğin hisselerin kayıtlı bildirim geçmişi.</Text>
+            <WebPushSettings />
             {loading && <ActivityIndicator style={styles.indicator} />}
             {!!message && (
               <View style={styles.error}>

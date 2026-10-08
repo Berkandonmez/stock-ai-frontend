@@ -219,6 +219,12 @@ export async function registerDeviceToken(userId: number, token: string) {
   });
 }
 
+export async function unregisterDeviceToken(userId: number, token: string) {
+  return apiFetch<{ removed: boolean }>(`/users/${userId}/device-tokens`, {
+    method: "DELETE", authenticated: true, body: JSON.stringify({ token }),
+  });
+}
+
 export async function getNotifications(
   userId: number,
   beforeId?: number,

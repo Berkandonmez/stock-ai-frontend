@@ -95,6 +95,7 @@ function newStore(surface) {
   check(restarted.getAuthSnapshot().session.user.id === 2, 'restarted process restores server session');
   check(!restarted.getAccessToken(), 'restoration never exposes cookie token');
   const hooks = load('src/hooks/use-auth.ts', {
+    '../notifications/web-push': { disconnectWebPush: async () => {} },
     react: { useSyncExternalStore: () => {} }, '../auth/session': restarted,
     '../config': { USE_WEB_COOKIE: true }, '../api/client': restartedApi,
   });

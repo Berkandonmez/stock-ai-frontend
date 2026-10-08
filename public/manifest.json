@@ -1,0 +1,12 @@
+{
+  "id": "/",
+  "name": "Stock AI",
+  "short_name": "Stock AI",
+  "lang": "tr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F3F6FA",
+  "theme_color": "#2563EB",
+  "icons": [{ "src": "/app-icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }]
+}

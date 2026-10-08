@@ -5,6 +5,7 @@ import {
 } from "../auth/session";
 import { ApiError, getCurrentUser, getWebSession, loginUser, logoutUser, registerUser } from "../api/client";
 import { USE_WEB_COOKIE } from "../config";
+import { disconnectWebPush } from "../notifications/web-push";
 
 let initializing: Promise<void> | null = null;
 export function initializeAuth(): Promise<void> {
@@ -46,6 +47,7 @@ async function signIn(email: string, password: string, register = false) {
 }
 
 async function signOut() {
+  if (USE_WEB_COOKIE) await disconnectWebPush();
   const token = getAccessToken();
   if (USE_WEB_COOKIE || token) {
     try { await logoutUser(token ?? ""); }
