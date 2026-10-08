@@ -49,10 +49,12 @@ function fixture() {
 (async () => {
   const f = fixture();
   await f.api.restoreWebPush(2);
+  check(f.api.getCurrentWebPushToken() === null, 'disabled device code cannot be copied');
   check(f.stats().prompted === 0 && f.stats().registered === 0, 'startup never asks permission');
   const enable = f.api.enableWebPush();
   check(f.stats().prompted === 1, 'permission requested synchronously on tap');
   await enable;
+  check(f.api.getCurrentWebPushToken() === 'fake-fcm-device', 'own active device code available for test');
   check(f.api.getPushState().enabled && f.stats().registered === 1, 'granted token registered to authenticated account');
   const saved = JSON.parse([...f.entries.values()][0]);
   check(saved.userId === 2 && !('access_token' in saved), 'only device identifier stored, never login secret');
@@ -62,10 +64,12 @@ function fixture() {
   const g = fixture();
   await g.api.enableWebPush();
   await g.api.disconnectWebPush();
+  check(g.api.getCurrentWebPushToken() === null, 'logout removes copy access');
   check(g.stats().removed === 1 && g.entries.size === 0 && !g.api.getPushState().enabled, 'logout removes backend and local device registration');
   const h = fixture();
   await h.api.enableWebPush();
   h.user(3);
+  check(h.api.getCurrentWebPushToken() === null, 'another account cannot copy previous device code');
   await h.api.restoreWebPush(3);
   check(h.stats().registered === 1 && !h.api.getPushState().enabled, 'different account not automatically bound to prior device record');
   h.user(null);

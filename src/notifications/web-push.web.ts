@@ -30,6 +30,12 @@ function readRegistration(): Registration | null {
       typeof value.enabled === "boolean" ? value : null;
   } catch { return null; }
 }
+export function getCurrentWebPushToken(): string | null {
+  const saved = readRegistration();
+  const userId = getAuthSnapshot().session?.user.id;
+  return state.enabled && saved?.enabled && saved.userId === userId
+    ? saved.token : null;
+}
 function storeRegistration(value: Registration) {
   // FCM device identifier only; login credentials remain in HttpOnly cookies.
   localStorage.setItem(key, JSON.stringify(value));

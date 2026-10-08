@@ -1,5 +1,6 @@
 // Native builds retain their existing notification implementation.
 export async function disconnectWebPush(): Promise<void> {}
+export function getCurrentWebPushToken(): string | null { return null; }
 export async function enableWebPush(): Promise<void> {}
 export async function restoreWebPush(_userId: number): Promise<void> {}
 export async function listenForeground(_userId: number, _isActive: () => boolean): Promise<() => void> { return () => {}; }
