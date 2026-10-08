@@ -35,7 +35,12 @@ function session(token = 'a'.repeat(43), id = 2) {
 (async () => {
   const webStorage = storage();
   const store = load('src/auth/session.ts', {
-    'react-native': { Platform: { OS: 'web' } }, 'expo-secure-store': {},
+    'react-native': { Platform: { OS: 'ios' } },
+    'expo-secure-store': {
+      getItemAsync: async key => webStorage.getItem(key),
+      setItemAsync: async (key, value) => webStorage.setItem(key, value),
+      deleteItemAsync: async key => webStorage.removeItem(key),
+    },
     '../config': { API_BASE_URL: 'http://offline.test' },
   }, { window: { sessionStorage: webStorage } });
   let calls = [];

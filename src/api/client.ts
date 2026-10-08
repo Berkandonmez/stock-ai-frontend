@@ -1,5 +1,5 @@
-import { API_BASE_URL } from "../config";
-import { getAccessToken, invalidateToken, type AuthUser, type Session } from "../auth/session";
+import { API_BASE_URL, USE_WEB_COOKIE } from "../config";
+import { getAccessToken, getAuthSnapshot, invalidateToken, invalidateWebSession, type AuthUser, type Session } from "../auth/session";
 
 export type Company = { id: number; symbol: string; name: string };
 export type WatchlistCompany = Company;
@@ -80,10 +80,16 @@ type ApiOptions = RequestInit & { authenticated?: boolean; token?: string; timeo
 async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const { authenticated = false, token: override, timeoutMs = 20000, signal, ...init } = options;
   const token = authenticated ? override ?? getAccessToken() : null;
-  if (authenticated && !token) throw new ApiError(401, "Bu işlem için giriş yapmalısın.");
+  const expectedSession = getAuthSnapshot().session;
+  if (authenticated && (USE_WEB_COOKIE ? !expectedSession : !token)) {
+    throw new ApiError(401, "Bu işlem için giriş yapmalısın.");
+  }
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (USE_WEB_COOKIE) {
+    headers.delete("Authorization");
+    headers.set("X-Stock-Web", "1");
+  } else if (token) headers.set("Authorization", `Bearer ${token}`);
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort);
@@ -91,7 +97,10 @@ async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
   try {
-    const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers, signal: controller.signal });
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init, headers, signal: controller.signal,
+      ...(USE_WEB_COOKIE ? { credentials: "same-origin" as const, cache: "no-store" as const } : {}),
+    });
     if (!response.ok) {
       let message = `İstek başarısız (HTTP ${response.status}).`;
       try {
@@ -99,7 +108,10 @@ async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
         if (typeof body.detail === "string") message = body.detail;
         else if (Array.isArray(body.detail)) message = "E-posta ve şifre alanlarını kontrol et.";
       } catch {}
-      if (response.status === 401 && token) invalidateToken(token);
+      if (response.status === 401 && authenticated) {
+        if (USE_WEB_COOKIE) invalidateWebSession(expectedSession);
+        else if (token) invalidateToken(token);
+      }
       throw new ApiError(response.status, message);
     }
     if (response.status === 204) return undefined as T;
@@ -113,17 +125,28 @@ async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
   }
 }
 
-export const registerUser = (email: string, password: string) => apiFetch<Session>(
-  "/auth/register", { method: "POST", body: JSON.stringify({ email, password }) }
-);
-export const loginUser = (email: string, password: string) => apiFetch<Session>(
-  "/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }
-);
+type CookieSession = { user: AuthUser; expires_at: string };
+function cookieSession(value: CookieSession): Session {
+  return { user: value.user, expires_at: value.expires_at, token_type: "cookie", access_token: "" };
+}
+async function startSession(action: "register" | "login", email: string, password: string): Promise<Session> {
+  const body = { method: "POST", body: JSON.stringify({ email, password }) };
+  if (USE_WEB_COOKIE) {
+    return cookieSession(await apiFetch<CookieSession>(`/auth/web/${action}`, body));
+  }
+  return apiFetch<Session>(`/auth/${action}`, body);
+}
+export const registerUser = (email: string, password: string) => startSession("register", email, password);
+export const loginUser = (email: string, password: string) => startSession("login", email, password);
+export async function getWebSession(): Promise<Session> {
+  return cookieSession(await apiFetch<CookieSession>("/auth/web/session", { timeoutMs: 75000 }));
+}
 export const getCurrentUser = (token: string) => apiFetch<AuthUser>(
   "/auth/me", { authenticated: true, token }
 );
 export const logoutUser = (token: string) => apiFetch<void>(
-  "/auth/logout", { method: "POST", authenticated: true, token }
+  USE_WEB_COOKIE ? "/auth/web/logout" : "/auth/logout",
+  { method: "POST", authenticated: !USE_WEB_COOKIE, token }
 );
 
 export async function searchCompanies(query: string, limit = 20): Promise<Company[]> {

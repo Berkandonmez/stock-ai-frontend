@@ -5,8 +5,18 @@
   "cleanUrls": true,
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://stock-ai-42re.onrender.com/:path*"
+    },
+    {
       "source": "/:path*",
       "destination": "/"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/api/:path*",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
     }
   ]
 }

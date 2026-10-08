@@ -3,7 +3,8 @@ import {
   clearSession, getAccessToken, getAuthSnapshot, publishAuth,
   readSavedSession, saveSession, subscribeAuth,
 } from "../auth/session";
-import { ApiError, getCurrentUser, loginUser, logoutUser, registerUser } from "../api/client";
+import { ApiError, getCurrentUser, getWebSession, loginUser, logoutUser, registerUser } from "../api/client";
+import { USE_WEB_COOKIE } from "../config";
 
 let initializing: Promise<void> | null = null;
 export function initializeAuth(): Promise<void> {
@@ -12,6 +13,10 @@ export function initializeAuth(): Promise<void> {
   initializing = (async () => {
     try {
       const saved = await readSavedSession();
+      if (USE_WEB_COOKIE) {
+        await saveSession(await getWebSession());
+        return;
+      }
       if (!saved) { publishAuth({ session: null, ready: true, error: "" }); return; }
       const user = await getCurrentUser(saved.access_token);
       if (user.id !== saved.user.id) { await clearSession(); return; }
@@ -42,8 +47,8 @@ async function signIn(email: string, password: string, register = false) {
 
 async function signOut() {
   const token = getAccessToken();
-  if (token) {
-    try { await logoutUser(token); }
+  if (USE_WEB_COOKIE || token) {
+    try { await logoutUser(token ?? ""); }
     catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) throw error;
     }

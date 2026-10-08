@@ -31,8 +31,10 @@ function persist(session: Session | null): Promise<void> {
   const operation = writes.catch(() => {}).then(async () => {
     if (Platform.OS === "web") {
       if (typeof window === "undefined") return;
-      if (value === null) window.sessionStorage.removeItem(KEY);
-      else window.sessionStorage.setItem(KEY, value);
+      // The browser owns the HttpOnly cookie. Never persist web credentials.
+      // Storage may be disabled; cookie authentication must still work.
+      try { window.sessionStorage.removeItem(KEY); } catch {}
+      try { window.localStorage.removeItem(KEY); } catch {}
     } else if (value === null) {
       await SecureStore.deleteItemAsync(KEY);
     } else {
@@ -48,9 +50,11 @@ function persist(session: Session | null): Promise<void> {
 export function isValidSession(value: unknown): value is Session {
   if (!value || typeof value !== "object") return false;
   const item = value as Partial<Session>;
-  return typeof item.access_token === "string"
-    && /^[A-Za-z0-9_-]{43}$/.test(item.access_token)
-    && item.token_type === "bearer"
+  const validCredential = Platform.OS === "web"
+    ? item.token_type === "cookie" && item.access_token === ""
+    : item.token_type === "bearer" && typeof item.access_token === "string"
+      && /^[A-Za-z0-9_-]{43}$/.test(item.access_token);
+  return validCredential
     && typeof item.expires_at === "string"
     && Number.isFinite(Date.parse(item.expires_at))
     && !!item.user && Number.isSafeInteger(item.user.id) && item.user.id > 0
@@ -58,9 +62,11 @@ export function isValidSession(value: unknown): value is Session {
 }
 
 export async function readSavedSession(): Promise<Session | null> {
-  const value = Platform.OS === "web"
-    ? (typeof window === "undefined" ? null : window.sessionStorage.getItem(KEY))
-    : await SecureStore.getItemAsync(KEY);
+  if (Platform.OS === "web") {
+    await persist(null);
+    return null; // Restored from /auth/web/session, not JavaScript storage.
+  }
+  const value = await SecureStore.getItemAsync(KEY);
   if (!value) return null;
   let stored;
   try { stored = JSON.parse(value); } catch { await persist(null); return null; }
@@ -73,9 +79,16 @@ export async function readSavedSession(): Promise<Session | null> {
 }
 
 export async function saveSession(session: Session): Promise<void> {
-  if (!isValidSession(session)) throw new Error("Sunucunun oturum yanıtı geçersiz.");
+  if (!isValidSession(session) || Date.parse(session.expires_at) <= Date.now()) {
+    throw new Error("Sunucunun oturum yanıtı geçersiz.");
+  }
   await persist(session);
   publishAuth({ session, ready: true, error: "" });
+}
+
+export function invalidateWebSession(expected: Session | null): void {
+  if (!expected || snapshot.session !== expected) return;
+  void clearSession().catch(() => {});
 }
 
 export async function clearSession(): Promise<void> {
